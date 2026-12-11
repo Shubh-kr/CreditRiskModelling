@@ -1,60 +1,66 @@
-# CreditRiskModelling
-Complete outlook as per the **Indsutry standards**<br><br>
-![image.png](image/banner.png)<br><br>
+# Credit Risk Modelling: Probability of Default to Capital Reserve
 
-Credit risk modelling is the **best way** for lenders to understand how likley a particular loan is to get repaid, meaning it's a tool to understand the **credit risk of a borrower**. This is espacially important because this credit risk profile **keeps changing** with time and circumstances.
+A case study that estimates each credit-card borrower's probability of default, groups borrowers into risk grades, and turns those grades into the capital a lender should hold against its portfolio.
 
-To quote credit union training consultants Dennis Child and Randy Thompson:<br>
-**"We in the lending business witnessed how dramatically loan portfolios can change over relatively short time frames, and how detrimental those changes can be."**
+![Credit risk modelling](image/banner.png)
 
-### WHAT IS CREDIT RISK?
-**Credit risk** refers to the chance that a borrower will be **unable to make their payments** on time and default on their debt. It refers to the **risk** that a lender may not receive their interest due or the principal lent on time.
+## Problem
 
-This results in an **interruption of cash flows** for the lender and increases the cost of collection. In extreme cases, some part of the loan or even the entire loan may have to be written off resulting in a **loss for the lender.**
+A lender has to keep capital aside to absorb losses when borrowers default. A flat rule (for example 8% of risk-weighted assets) ignores how risky each borrower actually is. This case study asks how much capital the portfolio needs if the reserve is set from modelled default risk instead.
 
-![image.png](image/risk.png)<br><br>
+## Data
 
-It is extremely difficult and complex to pinpoint exactly how likley a person is to default on their loan. At the same time, properly assessing credit risk can reduce the likelihood of losses from default and delayed repayment.
+30,000 credit-card clients in Taiwan, April to September 2005 (the UCI "Default of Credit Card Clients" dataset): credit limit, education, marital status, age, six months of repayment status, bill amounts and payments, and whether the client defaulted the next month. The notebook reads it from a public CSV at run time.
 
-Interest payments from the borrower are the **lender's reward** for bearing credit risk. If the credit risk is higher, the lender or investor will either charge a higher interest or forego the lending opportunity altogether.<br> **For example**, a loan applicant with a superior credit history and steady income will be charged a lower interest rate for the same loan than an applicant woth poor credit history.
+## Approach
 
-### WHAT IS CREDIT RISK MODELLING?
-There are many different factors that affect a person's credit risk. This makes assessing a borrower's credit risk a highly complex task. With so much money riding on our ability to accurately estimate the credit risk of a borrower, credit risk modelling has come into the picture.
+All steps are in [`Case Study - Credit Risk Modelling - FINAL version.ipynb`](Case%20Study%20-%20Credit%20Risk%20Modelling%20-%20FINAL%20version.ipynb).
 
-![image.jpg](image/cr1.jpg)<br><br>
+1. **Feature engineering:** collapse education and marital status to binary flags, treat early or on-time payments as 0 months late, add 3- and 6-month average bills and payments and credit utilisation. The `SEX` column is dropped so the model does not price risk by gender.
+2. **Point-in-time PD (PIT-PD):** logistic regression on an 80/20 train/test split, scored with 10-fold cross-validated ROC AUC.
+3. **Consumer risk grades (CRG):** k-means with 6 clusters on the latest bill amount and PIT-PD. Each grade's PD (CRG-PD) is the mean PIT-PD of its training borrowers.
+4. **Back-test:** compare each grade's CRG-PD with the actual default rate of test-set borrowers assigned to it.
+5. **Obligatory capital:** for each grade, outstanding balance × CRG-PD, summed over the portfolio.
 
-Credit risk modelling refers to the process of using data models to find out two important things:<br>
-1. Proababilty of the borrower defaluting the loan.
-2. Impact on the financials of the lender if this default occurs.
+## Results
 
-Financial institutions rely on credit risk models to determine the credit risk of potential borrwoers. They make decisions on whether or not to sanction a loan as well as on the interest rate of the loan based on the credit risk model validation.
+From the notebook's saved outputs:
 
-### FACTORS AFFECTING CREDIT RISK MODELLING
-There are several major factors to consider while determining credit risk. From the financial health of the borrower and the consequences of default for both the borrower and the creditor to a variety of macroeconomic considerations. Let's look at the below mentioned 3 major factors:
+| Step | Result | Cells |
+|---|---|---|
+| PIT-PD model | 10-fold CV ROC AUC **0.651** (standard deviation 0.014) | 60–61 |
+| Risk grades | 6 grades holding 1% to 54% of borrowers, with CRG-PD from 0.116 to 0.264 | 86, 90 |
+| Back-test | CRG-PD is within 11% of the test default rate for 3 of the 6 grades; the smallest grade (221 training borrowers) is off by 57% | 101–103 |
+| Capital reserve | **NT$322.4M** against NT$1,536.7M outstanding, i.e. **21.0%** of the balance | 112–114 |
 
-- The Proabability of Default(PD)
-  - Likelihood that a borrower will default on their loans and is obviously the most important part of credit risk model.
-  - The score is based on the debt-income ratio and existing credit score.
+![Risk grades by PIT-PD and bill amount](image/crg_clusters.png)
 
-- Loss given Default
-  - The total loss that the lender will suffer if the debt is not repaid, a very critical component in credit risk modelling
-  - For instance, two borrowers with the same credit score and similar debt-income ratio will present two very different credit risk profiles if one is borrowing a much larger amount.
-  
-- Exposure at default
-  - Measure of the total exposure that a lender is exposed to at any given point of time.
-  - Calculated by multiplying each loan by a certain percentage depending on the particulars of the loan.
-  
-  
-### TYPES OF CREDIT RISK RATING MODELS
+*The six risk grades plotted by PIT-PD (x) and latest bill amount (y), from the notebook.*
 
-1. The Models Based on Financial Statement Analysis
-  - Models are based on an analysis of financial statements of borrowing institutions.
-  - They take into account well known financial ratios that can be useful in determining credit risk.
-2. The Models measuring Default Probability
-  - Structural models consider business failures to be an endogenous event which depends on the capital structure of the company.
-  - In other words, they operate on the assumptions that a business will fail and default on its loans if its value falls below a certain threshold.
-3. Machine Learning Models
-  - More scientific and accurate.
-  - This is the Maximum Expected Utility model which is based on Machine Learning.
-  
-  ![image.jpg](image/cr2.jpg)
+## Limitations
+
+- An ROC AUC of 0.65 means the PD model separates defaulters only modestly. A tree-based model or more of the repayment history would likely do better.
+- The k-means features are not scaled, so the bill amount (up to about NT$1M) outweighs PD (0 to 0.5). The plot shows the grades are close to bill-amount bands, which is why the grade PDs sit close together.
+- PIT-PD for the training borrowers is scored on the same data the model was fitted on.
+
+## How to run
+
+The notebook was written in 2019 on Python 3.7, and `requirements.txt` pins libraries from that time. Newer pandas, scikit-learn and seaborn releases changed APIs it uses.
+
+```bash
+git clone https://github.com/Shubh-kr/CreditRiskModelling.git
+cd CreditRiskModelling
+python3.7 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+jupyter notebook
+```
+
+[`credit_risk.txt`](credit_risk.txt) is the outline the case study follows.
+
+## Background: what credit risk modelling estimates
+
+- **Probability of default (PD):** how likely a borrower is to miss payments. This project models PD.
+- **Loss given default (LGD):** how much of the exposure is lost if they do.
+- **Exposure at default (EAD):** how much is owed at the moment of default.
+
+Expected loss is PD × LGD × EAD. Here the capital calculation uses PD and the outstanding bill as the exposure, without a separate LGD estimate.
